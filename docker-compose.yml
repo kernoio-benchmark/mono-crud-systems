@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_MULTIPLE_DATABASES: "gogin_db,axum_db,crow_db"
+    volumes:
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  go-gin:
+    build:
+      context: ./go-gin
+    ports:
+      - "9170:8080"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/gogin_db
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  rust-axum:
+    build:
+      context: ./rust-axum
+    ports:
+      - "9171:8080"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/axum_db?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  cpp-crow:
+    build:
+      context: ./cpp-crow
+    ports:
+      - "9172:8080"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/crow_db
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
